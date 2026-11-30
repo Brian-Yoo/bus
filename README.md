@@ -24,10 +24,12 @@ api/             서버리스 함수 (Vercel) — 공공 API 키를 숨기고 HT
   nearby.js      GET /api/nearby?lat=&lng=&radius=500  주변 정류소 (서울 + 서울 밖 합쳐서)
   cities.js      GET /api/cities  검색창 지역 목록 (서울 + TAGO 도시 138곳)
   arrivals.js    GET /api/arrivals?stop=22009  정류소 도착정보 (15초 캐시)
+  route.js       GET /api/route?q=650[&city=]  노선 검색 / ?id=s:100100097 노선도(1시간 캐시) / &pos=1 버스 위치(10초 캐시)
   config.js      GET /api/config  네이버 지도 Client ID, 예시 데이터 여부
   upload-icon.js / icon-img.js / manifest.js   사진 아이콘 (지하철 앱과 같음)
 lib/bus.js       서울 버스 API 호출과 정리 로직, 지역별로 나눠 부르기
 lib/nation.js    서울 밖: 국토교통부 TAGO(전국) + 경기도 버스도착 API(경기 정류소)
+lib/route.js     버스 노선도·버스 위치: 서울(노선정보·버스위치), 경기(버스노선·버스위치), 그 밖 TAGO(버스노선·버스위치)
 lib/mock.js      인증키가 없을 때 쓰는 예시 데이터
 lib/storage.js   아이콘 사진 저장 (배포: Vercel Blob, 로컬: .local-uploads/)
 server.js        로컬 개발 서버

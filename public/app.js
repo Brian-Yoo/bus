@@ -40,6 +40,10 @@ const searchApi = async (q) => {
   return Array.isArray(l) ? l : [];
 };
 const arrivalsApi = (arsId) => getJson(`/api/arrivals?stop=${encodeURIComponent(arsId)}`);
+const routeSearchApi = async (q) => {
+  const l = await getJson(`/api/route?q=${encodeURIComponent(q)}&city=${encodeURIComponent(city)}`);
+  return Array.isArray(l) ? l : [];
+};
 
 // ======================================================================
 // 지역: 서울(5자리 정류소 번호) / 서울 밖은 id가 "도시코드:nodeId:정류소번호"
@@ -73,7 +77,7 @@ function setCity(code, { save = true } = {}) {
   if (save) store.set(CITY_KEY, code);
   for (const id of ['city', 'scity']) $(id).value = code;
   const nm = shortCity(cityName(code));
-  $('q').placeholder = code === 'seoul' ? '정류소 이름 또는 번호 (예: 강남역)' : `${nm} 정류소 이름 또는 번호`;
+  $('q').placeholder = code === 'seoul' ? '정류소 또는 버스 번호 (예: 강남역, 650)' : `${nm} 정류소 또는 버스 번호`;
   $('sq').placeholder = code === 'seoul' ? '① 정류소 이름 검색' : `① ${nm} 정류소 이름 검색`;
 }
 async function loadCities() {
@@ -178,7 +182,8 @@ $('favBtn').onclick = () => {
 // 정류소 검색 (상단 검색창 / 설정의 추가 검색창 공용)
 // onMap(s): 결과 옆 📍 → 지도에서 위치 확인
 // ======================================================================
-function makeSearch(input, ul, onPick, onMap) {
+// onRoute(r): 버스 노선 결과를 고름 (주면 정류소와 함께 노선 번호도 검색)
+function makeSearch(input, ul, onPick, onMap, onRoute = null) {
   let seq = 0, active = -1, items = [], debounce;
   const hide = () => { ul.hidden = true; active = -1; };
   const run = async () => {
@@ -186,13 +191,32 @@ function makeSearch(input, ul, onPick, onMap) {
     const my = ++seq;
     if (!q) { items = []; return hide(); }
     try {
-      const list = await searchApi(q);
+      let stopErr = null;
+      const [list, routes] = await Promise.all([
+        searchApi(q).catch((e) => { stopErr = e; return []; }),
+        onRoute ? routeSearchApi(q).catch(() => []) : [],
+      ]);
       if (my !== seq) return;
-      items = list;
+      if (stopErr && !routes.length) throw stopErr;
+      const rts = routes.slice(0, 6).map((r) => ({ ...r, kind: 'route' }));
+      items = [...rts, ...list];
       ul.innerHTML = '';
+      if (rts.length) {
+        ul.insertAdjacentHTML('beforeend', '<li class="muted sg-head">🚌 버스 노선 (누르면 노선도)</li>');
+        for (const r of rts) {
+          const li = document.createElement('li');
+          li.className = 'rt';
+          li.innerHTML = `<span class="rt-no" style="background:${esc(r.color)}">${esc(r.name)}</span>` +
+            `<span class="rt-se">${esc(r.start)} ↔ ${esc(r.end)}</span>` +
+            `<span class="rt-area">${esc(r.area && r.area !== '서울' ? r.area : r.type)}</span>`;
+          li.onclick = () => pick(r);
+          ul.append(li);
+        }
+        if (list.length) ul.insertAdjacentHTML('beforeend', '<li class="muted sg-head">🚏 정류소</li>');
+      }
       const sameName = new Map();
-      for (const s of items) sameName.set(s.name, (sameName.get(s.name) || 0) + 1);
-      for (const s of items) {
+      for (const s of list) sameName.set(s.name, (sameName.get(s.name) || 0) + 1);
+      for (const s of list) {
         const li = document.createElement('li');
         li.innerHTML = `<span class="name">${esc(s.name)}</span><span class="ars">${esc(stopNo(s.arsId))}</span>` +
           (sameName.get(s.name) > 1 ? '<span class="twin">길 건너편 있음</span>' : '') +
@@ -219,7 +243,8 @@ function makeSearch(input, ul, onPick, onMap) {
     input.value = '';
     input.blur();
     items = [];
-    onPick(s);
+    if (s.kind === 'route') onRoute(s);
+    else onPick(s);
   };
   input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(run, 250); });
   input.addEventListener('keydown', async (e) => {
@@ -275,7 +300,8 @@ window.addEventListener('popstate', (e) => {
   if (!$('mapSheet').hidden && !st.map) closeMap({ fromPop: true });
   if (!$('help').hidden && !st.help) closeHelp({ fromPop: true });
   if (!$('settings').hidden && !st.settings) closeSettings({ fromPop: true });
-  if (st.settings || st.help || st.map) return;
+  if (!$('routeSheet').hidden && !st.routeMap) closeRoute({ fromPop: true });
+  if (st.settings || st.help || st.map || st.routeMap) return;
   if (st.view === 'result' && st.stop) {
     if (!stop || stop.arsId !== st.stop) openStop(st.stop, { route: st.route || null, history: false });
     else if ((st.route || null) !== routeSel) selectRoute(st.route || null, { history: false });
@@ -289,7 +315,8 @@ window.addEventListener('popstate', (e) => {
 // ======================================================================
 makeSearch($('q'), $('suggest'),
   (s) => openStop(s.arsId, { name: s.name, push: view === 'home' }),
-  (s) => openMap({ mode: 'view', focus: s }));
+  (s) => openMap({ mode: 'view', focus: s }),
+  (r) => openRoute(r));
 
 const urlFor = () => `?stop=${encodeURIComponent(stop.arsId)}${routeSel ? `&route=${encodeURIComponent(routeSel)}` : ''}`;
 
@@ -758,6 +785,301 @@ function renderPickCard() {
       setTimeout(() => openStop(pick.arsId, { name: pick.name, push: view === 'home' }), 60);
     }
   };
+}
+
+// ======================================================================
+// 버스 노선도: 전체 정류소 + 지금 버스 위치 (15초마다), 정류소 눌러 즐겨찾기 / 도착정보
+// ======================================================================
+const RS_REFRESH_MS = 15_000;
+const rs = {
+  route: null, stops: [], bySeq: new Map(), buses: [], busAt: 0,
+  map: null, dots: [], busMarkers: [], line: null, meMarker: null,
+  sel: -1, timer: null, seq: 0, posSeq: 0,
+};
+
+async function openRoute(r) {
+  const my = ++rs.seq;
+  rs.route = { ...r }; rs.stops = []; rs.bySeq = new Map(); rs.buses = []; rs.sel = -1;
+  const sheet = $('routeSheet');
+  sheet.hidden = false;
+  sheet.classList.remove('no-map');
+  sheet.style.setProperty('--c', r.color || 'var(--accent)');
+  $('rmap').hidden = false;
+  document.body.classList.add('no-scroll');
+  history.pushState({ ...(history.state || {}), routeMap: true }, '', location.href);
+  renderRouteHead();
+  $('rsPick').hidden = true;
+  $('rsMeta').textContent = '노선을 불러오는 중…';
+  $('rsList').innerHTML = '';
+  $('rsMsg').hidden = true;
+
+  let detail;
+  const [ok] = await Promise.all([
+    loadNaver(),
+    getJson(`/api/route?id=${encodeURIComponent(r.id)}`).then((d) => { detail = d; }).catch((e) => { detail = { error: e.message }; }),
+  ]);
+  if (my !== rs.seq || sheet.hidden) return;
+  if (detail.error) {
+    $('rsMeta').textContent = '';
+    $('rsList').innerHTML = `<li class="muted">${esc(detail.error)}</li>`;
+    return;
+  }
+  rs.route = { ...rs.route, ...detail };
+  rs.stops = detail.stops;
+  rs.stops.forEach((s, i) => rs.bySeq.set(s.seq, i));
+  sheet.style.setProperty('--c', rs.route.color);
+  renderRouteHead();
+  if (ok) makeRouteMap();
+  else {
+    $('rmap').hidden = true;
+    sheet.classList.add('no-map');
+  }
+  renderRouteList();
+  loadBusPos();
+  // 위치 권한이 이미 있으면 가장 가까운 정류소를 골라 둠
+  try {
+    const p = await navigator.permissions?.query({ name: 'geolocation' });
+    if (p?.state === 'granted' && my === rs.seq) {
+      const me = await getLocation();
+      if (me && my === rs.seq && !sheet.hidden && rs.sel < 0) { drawRouteMe(); selectNearest(me); }
+    }
+  } catch {}
+}
+
+function closeRoute({ fromPop = false } = {}) {
+  const sheet = $('routeSheet');
+  if (sheet.hidden) return;
+  sheet.hidden = true;
+  rs.seq++; rs.posSeq++;
+  clearTimeout(rs.timer);
+  if (rs.map) { try { rs.map.destroy(); } catch {} rs.map = null; }
+  rs.dots = []; rs.busMarkers = []; rs.line = null; rs.meMarker = null;
+  if ($('settings').hidden && $('help').hidden && $('mapSheet').hidden) document.body.classList.remove('no-scroll');
+  if (!fromPop && history.state?.routeMap) history.back();
+}
+$('rsClose').onclick = () => closeRoute();
+
+function renderRouteHead() {
+  const r = rs.route;
+  $('rsNo').textContent = r.name;
+  $('rsType').textContent = [r.type, r.area && r.area !== '서울' ? r.area : ''].filter(Boolean).join(' · ');
+  $('rsSub').textContent = [
+    r.start && r.end ? `${r.start} ↔ ${r.end}` : '',
+    r.first ? `첫차 ${r.first}` : '', r.last ? `막차 ${r.last}` : '', r.term ? `배차 ${r.term}분` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+function makeRouteMap() {
+  const N = window.naver.maps;
+  if (rs.map) { try { rs.map.destroy(); } catch {} }
+  const pts = (rs.route.path.length ? rs.route.path : rs.stops.map((s) => [s.lat, s.lng])).filter((p) => p[0] && p[1]);
+  const first = pts[0] || [SEOUL_HALL.lat, SEOUL_HALL.lng];
+  rs.map = new N.Map($('rmap'), {
+    center: new N.LatLng(first[0], first[1]), zoom: 13, minZoom: 8,
+    scaleControl: false, mapDataControl: false,
+    logoControlOptions: { position: N.Position.BOTTOM_LEFT },
+  });
+  const latlngs = pts.map((p) => new N.LatLng(p[0], p[1]));
+  rs.line = new N.Polyline({
+    map: rs.map, path: latlngs, strokeColor: rs.route.color, strokeWeight: 5, strokeOpacity: 0.8, strokeLineJoin: 'round',
+  });
+  if (latlngs.length > 1) {
+    const b = new N.LatLngBounds(latlngs[0], latlngs[0]);
+    for (const p of latlngs) b.extend(p);
+    rs.map.fitBounds(b, { top: 20, right: 20, bottom: 20, left: 20 });
+  }
+  rs.dots = rs.stops.map((s, i) => {
+    if (s.lat == null) return null;
+    const m = new N.Marker({
+      position: new N.LatLng(s.lat, s.lng), map: rs.map, zIndex: 10,
+      icon: { content: dotHtml(i, false), anchor: new N.Point(6, 6) },
+    });
+    N.Event.addListener(m, 'click', () => selectRouteStop(i, { scroll: true }));
+    return m;
+  });
+  rs.meMarker = null;
+  if (mp.me) drawRouteMe();
+}
+
+function dotHtml(i, on) {
+  const s = rs.stops[i];
+  const c = esc(rs.route.color);
+  return on
+    ? `<div style="position:relative;--c:${c}"><div class="rs-dot on" style="margin:-3px 0 0 -3px"></div><span class="rs-label">${esc(s.name)}</span></div>`
+    : `<div class="rs-dot" style="--c:${c}"></div>`;
+}
+
+function drawRouteMe() {
+  if (!rs.map || !mp.me) return;
+  const N = window.naver.maps;
+  const pos = new N.LatLng(mp.me.lat, mp.me.lng);
+  if (rs.meMarker) return rs.meMarker.setPosition(pos);
+  rs.meMarker = new N.Marker({
+    position: pos, map: rs.map, zIndex: 40, clickable: false,
+    icon: { content: '<div class="me-dot"></div>', anchor: new N.Point(11, 11) },
+  });
+}
+
+function selectNearest(me) {
+  let best = -1, bd = Infinity;
+  rs.stops.forEach((s, i) => {
+    if (s.lat == null || !s.id) return;
+    const d = distM(me, s);
+    if (d < bd) { bd = d; best = i; }
+  });
+  if (best >= 0) selectRouteStop(best, { scroll: true, pan: true });
+}
+
+$('rsLoc').onclick = async () => {
+  $('rsLoc').classList.add('spin');
+  const me = await getLocation({ fresh: true });
+  $('rsLoc').classList.remove('spin');
+  if (!me) { toast(mp.locError === 'denied' ? '위치 권한을 허용해 주세요.' : '내 위치를 찾지 못했어요.'); return; }
+  drawRouteMe();
+  selectNearest(me);
+};
+
+// 버스가 있는 정류소 순번 → [버스]
+function busesBySeq() {
+  const m = new Map();
+  for (const b of rs.buses) {
+    if (!rs.bySeq.has(b.seq)) continue;
+    if (!m.has(b.seq)) m.set(b.seq, []);
+    m.get(b.seq).push(b);
+  }
+  return m;
+}
+const shortPlate = (p) => String(p || '').replace(/^.*?(\d{4})$/, '$1');
+const nextStopName = (i) => rs.stops[i + 1]?.name || '';
+const routeFav = (s) => favs().find((f) => f.arsId === s.id && f.route === rs.route.name);
+
+function renderRouteList() {
+  const ul = $('rsList');
+  const at = busesBySeq();
+  const favIds = new Set(favs().filter((f) => f.route === rs.route.name).map((f) => f.arsId));
+  ul.innerHTML = rs.stops.map((s, i) => {
+    const bs = at.get(s.seq) || [];
+    const b = bs[0];
+    const bus = b
+      ? `<span class="st-bus ${b.at ? 'at' : 'mv'}">🚌</span><span class="st-bus-info"><b>${esc(shortPlate(b.plate))}</b>${bs.length > 1 ? ` 외 ${bs.length - 1}대` : ''}` +
+        `${b.crowd || b.low ? `<br>${esc([b.low ? '저상' : '', b.crowd].filter(Boolean).join(' · '))}` : ''}</span>`
+      : '';
+    return `<li data-i="${i}" class="${[s.turn ? 'turn' : '', s.id ? '' : 'nofav', i === rs.sel ? 'on' : ''].filter(Boolean).join(' ')}">` +
+      `<span class="st-main"><span class="st-name">${esc(s.name)}</span>` +
+      `<span class="st-no">${esc(s.no || (s.id ? '' : '정차 안 함'))}</span></span>` +
+      `${s.id && favIds.has(s.id) ? '<span class="st-star">★</span>' : ''}${bus}</li>`;
+  }).join('');
+  ul.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => selectRouteStop(Number(li.dataset.i), { pan: true }); });
+}
+
+function selectRouteStop(i, { scroll = false, pan = false } = {}) {
+  const prev = rs.sel;
+  rs.sel = i;
+  if (rs.map) {
+    const N = window.naver.maps;
+    if (prev >= 0 && rs.dots[prev]) { rs.dots[prev].setIcon({ content: dotHtml(prev, false), anchor: new N.Point(6, 6) }); rs.dots[prev].setZIndex(10); }
+    if (rs.dots[i]) {
+      rs.dots[i].setIcon({ content: dotHtml(i, true), anchor: new N.Point(6, 6) });
+      rs.dots[i].setZIndex(100);
+      if (pan) {
+        if (rs.map.getZoom() < 15) rs.map.setZoom(15, false);
+        rs.map.panTo(new N.LatLng(rs.stops[i].lat, rs.stops[i].lng));
+      }
+    }
+  }
+  $('rsList').querySelectorAll('li[data-i]').forEach((li) => li.classList.toggle('on', Number(li.dataset.i) === i));
+  renderRoutePick();
+  if (scroll) {
+    const li = $('rsList').querySelector(`li[data-i="${i}"]`);
+    const panel = $('rsPanel');
+    if (li) panel.scrollTo({ top: Math.max(0, li.offsetTop - panel.clientHeight / 2 + $('rsPick').offsetHeight / 2), behavior: 'smooth' });
+  }
+}
+
+function renderRoutePick() {
+  const box = $('rsPick');
+  const s = rs.stops[rs.sel];
+  box.hidden = !s;
+  if (!s) return;
+  box.classList.add('rs-pick');
+  const nx = nextStopName(rs.sel);
+  const fav = s.id && routeFav(s);
+  box.innerHTML = `
+    <div class="mp-head"><b>${esc(s.name)}</b>${s.no ? `<span class="ars">${esc(s.no)}</span>` : ''}</div>
+    <p class="mp-dir">${s.id ? (nx ? `→ <b>${esc(nx)}</b> 방면` : '종점') : '버스가 서지 않는 지점이에요.'}</p>
+    <div class="rs-btns">
+      <button id="rsFav" class="ghost${fav ? ' on' : ''}" ${s.id ? '' : 'disabled'}>${fav ? '★ 저장됨' : '☆ 즐겨찾기'}</button>
+      <button id="rsGo" class="primary" ${s.id ? '' : 'disabled'}>도착정보 보기</button>
+    </div>`;
+  $('rsFav').onclick = () => {
+    const list = favs();
+    const k = list.findIndex((f) => f.arsId === s.id && f.route === rs.route.name);
+    if (k >= 0) { list.splice(k, 1); saveFavs(list); toast('저장 해제됨'); }
+    else addFav({ arsId: s.id, name: s.name, dir: nx, route: rs.route.name, color: rs.route.color });
+    renderRoutePick();
+    renderRouteList();
+  };
+  $('rsGo').onclick = () => {
+    const name = rs.route.name;
+    closeRoute();
+    setTimeout(() => openStop(s.id, { name: s.name, route: name, push: view === 'home' }), 60);
+  };
+}
+
+async function loadBusPos() {
+  clearTimeout(rs.timer);
+  if (!rs.route?.id || $('routeSheet').hidden) return;
+  const my = ++rs.posSeq;
+  $('rsRefresh').classList.add('spin');
+  try {
+    const list = await getJson(`/api/route?id=${encodeURIComponent(rs.route.id)}&pos=1`);
+    if (my !== rs.posSeq) return;
+    rs.buses = Array.isArray(list) ? list : [];
+    rs.busAt = Date.now();
+    const t = new Date(rs.busAt).toTimeString().slice(0, 8);
+    $('rsMeta').textContent = `운행 중 ${rs.buses.length}대 · 정류소 ${rs.stops.length}곳 · ${t} 기준 · 15초마다 갱신`;
+  } catch (e) {
+    if (my !== rs.posSeq) return;
+    $('rsMeta').textContent = `버스 위치를 불러오지 못했어요: ${e.message}`;
+  } finally {
+    if (my === rs.posSeq) $('rsRefresh').classList.remove('spin');
+  }
+  if (my !== rs.posSeq) return;
+  drawBuses();
+  renderRouteList();
+  if (document.visibilityState === 'visible') rs.timer = setTimeout(loadBusPos, RS_REFRESH_MS);
+}
+$('rsRefresh').onclick = () => loadBusPos();
+document.addEventListener('visibilitychange', () => {
+  if ($('routeSheet').hidden) return;
+  if (document.visibilityState === 'visible') loadBusPos();
+  else clearTimeout(rs.timer);
+});
+
+function drawBuses() {
+  if (!rs.map) return;
+  const N = window.naver.maps;
+  for (const m of rs.busMarkers) m.setMap(null);
+  rs.busMarkers = [];
+  for (const b of rs.buses) {
+    let lat = b.lat, lng = b.lng;
+    if (lat == null) {
+      // 좌표가 없으면(경기) 정류소 위치, 출발했으면 다음 정류소와의 중간
+      const i = rs.bySeq.get(b.seq);
+      const s = rs.stops[i], n = rs.stops[i + 1];
+      if (!s) continue;
+      lat = s.lat; lng = s.lng;
+      if (!b.at && n) { lat = (s.lat + n.lat) / 2; lng = (s.lng + n.lng) / 2; }
+    }
+    if (lat == null) continue;
+    const m = new N.Marker({
+      position: new N.LatLng(lat, lng), map: rs.map, zIndex: 60,
+      icon: { content: `<div class="rs-bus" style="--c:${esc(rs.route.color)}" title="${esc(b.plate)}">🚌</div>`, anchor: new N.Point(14, 14) },
+    });
+    const i = rs.bySeq.get(b.seq);
+    if (i != null) N.Event.addListener(m, 'click', () => selectRouteStop(i, { scroll: true }));
+    rs.busMarkers.push(m);
+  }
 }
 
 // ======================================================================

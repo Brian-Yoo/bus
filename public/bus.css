@@ -174,3 +174,80 @@
 .add-box .city-sel { height: 46px; }
 .city-tag { font-size: 12px; font-weight: 700; color: var(--accent); }
 .ars:empty { display: none; }
+
+/* ---------- 검색 결과의 버스 노선 ---------- */
+.suggest .sg-head { font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 12px 2px; cursor: default; }
+.suggest .sg-head:hover { background: none; }
+.suggest li.rt { flex-wrap: nowrap; }
+.suggest .rt-no { flex: none; min-width: 52px; text-align: center; padding: 2px 8px; border-radius: 8px; color: #fff; font-weight: 800; font-size: 14px; }
+.suggest .rt-se { min-width: 0; flex: 1; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggest .rt-area { flex: none; font-size: 11px; color: var(--muted); }
+
+/* ---------- 노선도 시트 ---------- */
+.route-sheet .sheet-head { gap: 8px; }
+.rs-title { flex: 1; min-width: 0; }
+.route-sheet .sheet-head h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.rs-no { padding: 1px 10px; border-radius: 8px; color: #fff; background: var(--c, var(--accent)); font-weight: 800; }
+.rs-type { font-size: 13px; color: var(--muted); font-weight: 600; }
+.rs-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-sheet .map-wrap { flex: 1 1 48%; }
+.route-sheet .map-panel { flex: 1 1 52%; padding-top: 8px; }
+.rs-meta { display: flex; align-items: center; gap: 8px; }
+.rs-meta span { flex: 1; }
+.rs-refresh { border: 1px solid var(--line); background: var(--card); color: var(--accent); border-radius: 8px; width: 34px; height: 28px; cursor: pointer; font-size: 15px; }
+.rs-refresh.spin { animation: spin 0.8s linear infinite; }
+
+.rs-list { list-style: none; margin: 0; padding: 0; }
+.rs-list li {
+  position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px;
+  padding: 4px 8px 4px 34px; cursor: pointer; border-radius: 10px;
+}
+.rs-list li::before { /* 노선 선 */
+  content: ''; position: absolute; left: 15px; top: 0; bottom: 0; width: 4px; background: var(--c);
+}
+.rs-list li:first-child::before { top: 50%; }
+.rs-list li:last-child::before { bottom: 50%; }
+.rs-list li::after { /* 정류소 점 */
+  content: ''; position: absolute; left: 10px; top: 50%; width: 10px; height: 10px; margin-top: -7px;
+  border-radius: 50%; background: var(--card); border: 2px solid var(--c);
+}
+.rs-list li.on { background: var(--tt-bg); }
+.rs-list li.on::after { background: var(--c); }
+.rs-list li.nofav { color: var(--muted); }
+.rs-list .st-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rs-list .st-name { font-size: 15px; font-weight: 600; word-break: keep-all; line-height: 1.25; }
+.rs-list .st-no { font-size: 11px; color: var(--muted); }
+.rs-list .st-star { flex: none; color: #f2b70a; font-size: 14px; }
+.rs-list li.turn { margin: 4px 0; }
+.rs-list li.turn .st-name::after { content: ' 회차'; font-size: 11px; color: var(--c); font-weight: 800; }
+.rs-list .st-bus { /* 정류소 옆 버스 */
+  position: absolute; left: 2px; z-index: 1; width: 30px; height: 22px; border-radius: 7px;
+  background: var(--c); color: #fff; font-size: 13px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,.3);
+}
+.rs-list .st-bus.at { top: 50%; margin-top: -11px; }
+.rs-list .st-bus.mv { top: 100%; margin-top: -11px; } /* 다음 정류소로 가는 중 */
+.rs-list .st-bus-info { flex: none; max-width: 42%; font-size: 11px; color: var(--muted); text-align: right; line-height: 1.25; }
+.rs-list .st-bus-info b { color: var(--text); font-weight: 700; }
+
+.rs-pick { border-color: var(--c, var(--accent)); }
+.rs-pick .mp-head b { font-size: 17px; }
+.rs-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rs-btns button { width: 100%; padding: 11px 8px; }
+.rs-btns .ghost.on { color: #b88600; border-color: #f2b70a; }
+
+/* 노선도 지도 위 표시 */
+.rs-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--c); box-sizing: border-box; }
+.rs-dot.on { width: 18px; height: 18px; background: var(--c); border-color: #fff; box-shadow: 0 0 0 2px var(--c); }
+.rs-bus {
+  width: 28px; height: 28px; border-radius: 9px; background: var(--c); color: #fff; font-size: 16px;
+  display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35);
+}
+.rs-label {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  white-space: nowrap; background: var(--c); color: #fff; font-size: 12px; font-weight: 700;
+  padding: 3px 8px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,.25);
+}
+.route-sheet .map-panel { position: relative; }
+.route-sheet .map-pick { position: sticky; top: -8px; z-index: 2; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+.route-sheet.no-map .map-wrap { display: none; }
