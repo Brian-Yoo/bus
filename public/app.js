@@ -787,6 +787,23 @@ function renderInstall() {
     setSteps(['Chrome 오른쪽 위 <b>⋮ 메뉴</b>를 누릅니다.', '<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누릅니다.']);
   }
 }
+// ---------- 앱 주소 복사 ----------
+const APP_URL = location.origin + '/';
+$('appUrl').textContent = APP_URL;
+$('copyUrlBtn').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(APP_URL);
+  } catch {
+    // clipboard API가 막힌 환경(http 등)용 예전 방식
+    const ta = document.createElement('textarea');
+    ta.value = APP_URL; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    if (!ok) { toast('복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.'); return; }
+  }
+  toast('앱 주소를 복사했어요.');
+};
+
 $('installBtn').onclick = async () => {
   if (!installPrompt) return renderInstall();
   installPrompt.prompt();
