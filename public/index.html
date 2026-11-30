@@ -35,6 +35,7 @@
       <button id="settingsBtn" class="icon-btn" aria-label="설정">⚙</button>
     </div>
     <div class="search-row">
+      <select id="city" class="city-sel" aria-label="검색할 지역"><option value="seoul">서울</option></select>
       <div class="search">
         <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="정류소 이름 또는 번호 (예: 강남역)" aria-label="정류소 이름">
         <ul id="suggest" class="suggest" hidden></ul>
@@ -162,6 +163,7 @@
         <p class="desc">처음 화면에 바로가기로 표시됩니다. 최대 6개.</p>
         <div id="addBox" class="add-box">
           <div class="search-row">
+            <select id="scity" class="city-sel" aria-label="검색할 지역"><option value="seoul">서울</option></select>
             <div class="search">
               <input id="sq" type="search" autocomplete="off" placeholder="① 정류소 이름 검색" aria-label="추가할 정류소 이름">
               <ul id="ssuggest" class="suggest" hidden></ul>
@@ -197,7 +199,7 @@
     <div class="sheet-body">
       <section class="card">
         <h3>🚏 정류소 찾기</h3>
-        <p class="desc">같은 이름의 정류소가 길 양쪽에 따로 있어요. <b>→ 다음 정류장 방면</b>과 <b>정류소 번호</b>(5자리)를 보고 고르세요.</p>
+        <p class="desc">같은 이름의 정류소가 길 양쪽에 따로 있어요. <b>→ 다음 정류장 방면</b>과 <b>정류소 번호</b>(서울은 5자리)를 보고 고르세요. 서울 밖(경기·대전·서산 등 전국)도 볼 수 있어요.</p>
         <h4 class="help-sub">방법 1. 지도에서 고르기 (추천)</h4>
         <ol class="steps">
           <li>검색창 옆 <b>📍 지도</b>를 누릅니다.</li>
@@ -207,6 +209,7 @@
         </ol>
         <h4 class="help-sub">방법 2. 이름으로 검색</h4>
         <ol class="steps">
+          <li>검색창 왼쪽에서 <b>지역</b>을 고릅니다 (서울, 경기 시·군, 대전, 서산 등 전국). 지도에서 정류소를 고르면 그 지역으로 자동으로 바뀌어요.</li>
           <li>위 검색창에 정류소 이름(예: 강남역)이나 번호(예: 22009)를 입력합니다.</li>
           <li>결과 오른쪽 <b>📍</b>를 누르면 지도에서 위치를 확인할 수 있어요.</li>
         </ol>

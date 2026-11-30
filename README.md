@@ -1,6 +1,6 @@
 # 버스 도착 알리미 (PWA)
 
-서울 버스 정류소를 고르면 **노선별로 앞으로 1시간 안에 오는 버스**를 보여주는 웹앱입니다.
+서울과 전국(경기·대전·서산 등) 버스 정류소를 고르면 **노선별로 앞으로 1시간 안에 오는 버스**를 보여주는 웹앱입니다.
 휴대폰 홈 화면에 아이콘으로 추가해서 앱처럼 쓸 수 있습니다. (지하철 도착 알리미와 같은 구조)
 
 - 정류소 찾기 두 가지
@@ -20,12 +20,14 @@ public/          화면 (HTML/CSS/JS, manifest, service worker, 아이콘)
   style.css      공통 스타일 (지하철 앱과 같음)
   bus.css        버스 앱 전용 스타일 (노선 카드, 지도 시트)
 api/             서버리스 함수 (Vercel) — 공공 API 키를 숨기고 HTTP→HTTPS 문제 해결
-  search.js      GET /api/search?q=강남역   (5자리 번호도 가능)
-  nearby.js      GET /api/nearby?lat=&lng=&radius=500  주변 정류소
+  search.js      GET /api/search?q=강남역[&city=34050]  (서울: 5자리 번호도 가능, city=TAGO 도시 코드)
+  nearby.js      GET /api/nearby?lat=&lng=&radius=500  주변 정류소 (서울 + 서울 밖 합쳐서)
+  cities.js      GET /api/cities  검색창 지역 목록 (서울 + TAGO 도시 138곳)
   arrivals.js    GET /api/arrivals?stop=22009  정류소 도착정보 (15초 캐시)
   config.js      GET /api/config  네이버 지도 Client ID, 예시 데이터 여부
   upload-icon.js / icon-img.js / manifest.js   사진 아이콘 (지하철 앱과 같음)
-lib/bus.js       버스 공공 API 호출과 정리 로직
+lib/bus.js       서울 버스 API 호출과 정리 로직, 지역별로 나눠 부르기
+lib/nation.js    서울 밖: 국토교통부 TAGO(전국) + 경기도 버스도착 API(경기 정류소)
 lib/mock.js      인증키가 없을 때 쓰는 예시 데이터
 lib/storage.js   아이콘 사진 저장 (배포: Vercel Blob, 로컬: .local-uploads/)
 server.js        로컬 개발 서버
@@ -112,5 +114,6 @@ git push
 ## 알려진 한계
 
 - 버스 도착정보는 노선마다 **다음 2대**만 나옵니다. 그래서 "1시간 이내"는 그 2대 중 1시간 안쪽만 보여줍니다 (배차 간격이 짧은 노선은 1시간 안에 실제로 더 올 수 있음).
-- 서울 버스 정보 기준입니다. 경기 버스 정류소 번호 체계는 다릅니다 (서울 정류소를 지나는 경기 버스는 표시됨).
+- 서울 밖 정류소 id는 `도시코드:nodeId:정류소번호` (예: `34050:SSB289000086:10602`). 서울은 5자리 arsId
+- 서울 밖(TAGO)은 지역에 따라 노선마다 1대만 나오고 혼잡도·방면이 없을 수 있습니다. 경기 정류소는 경기도 API라 혼잡도·빈자리·방면까지 나옵니다.
 - 남은 시간은 데이터가 만들어진 시각 기준으로 보정해서 보여주며, 교통 상황에 따라 달라집니다.

@@ -35,8 +35,65 @@ async function getJson(url) {
   if (!res.ok) throw new Error(body.error || `오류 ${res.status}`);
   return body;
 }
-const searchApi = async (q) => { const l = await getJson(`/api/search?q=${encodeURIComponent(q)}`); return Array.isArray(l) ? l : []; };
+const searchApi = async (q) => {
+  const l = await getJson(`/api/search?q=${encodeURIComponent(q)}${city !== 'seoul' ? `&city=${encodeURIComponent(city)}` : ''}`);
+  return Array.isArray(l) ? l : [];
+};
 const arrivalsApi = (arsId) => getJson(`/api/arrivals?stop=${encodeURIComponent(arsId)}`);
+
+// ======================================================================
+// 지역: 서울(5자리 정류소 번호) / 서울 밖은 id가 "도시코드:nodeId:정류소번호"
+// ======================================================================
+const CITY_KEY = 'bus.city';
+let city = store.get(CITY_KEY, 'seoul');
+let cityList = [{ code: 'seoul', name: '서울', region: '서울' }];
+const isSeoulId = (id) => /^\d{5}$/.test(String(id || ''));
+const isValidStopId = (id) => isSeoulId(id) || /^\d{2,5}:[A-Z]{2,4}\d+(:\d*)?$/.test(String(id || ''));
+const cityOf = (id) => (isSeoulId(id) ? 'seoul' : String(id || '').split(':')[0]);
+// 화면에 보여줄 정류소 번호
+const stopNo = (id) => (isSeoulId(id) ? id : String(id || '').split(':')[2] || '');
+const cityName = (code) => cityList.find((c) => c.code === String(code))?.name || '';
+const shortCity = (name) => name.replace(/특별시|광역시|특별자치시|특별자치도|\/.*$/g, '');
+
+function fillCitySelect(sel) {
+  const groups = new Map();
+  for (const c of cityList) {
+    if (!groups.has(c.region)) groups.set(c.region, []);
+    groups.get(c.region).push(c);
+  }
+  sel.innerHTML = [...groups].map(([g, list]) => list.length === 1 && g === list[0].name
+    ? `<option value="${esc(list[0].code)}">${esc(list[0].name)}</option>`
+    : `<optgroup label="${esc(g)}">${list.map((c) => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
+  sel.value = city;
+}
+function setCity(code, { save = true } = {}) {
+  code = String(code || 'seoul');
+  if (!cityList.some((c) => c.code === code)) return;
+  city = code;
+  if (save) store.set(CITY_KEY, code);
+  for (const id of ['city', 'scity']) $(id).value = code;
+  const nm = shortCity(cityName(code));
+  $('q').placeholder = code === 'seoul' ? '정류소 이름 또는 번호 (예: 강남역)' : `${nm} 정류소 이름 또는 번호`;
+  $('sq').placeholder = code === 'seoul' ? '① 정류소 이름 검색' : `① ${nm} 정류소 이름 검색`;
+}
+async function loadCities() {
+  try {
+    const l = await getJson('/api/cities');
+    if (Array.isArray(l) && l.length) cityList = l;
+  } catch {}
+  if (!cityList.some((c) => c.code === city)) city = 'seoul';
+  for (const id of ['city', 'scity']) fillCitySelect($(id));
+  setCity(city, { save: false });
+}
+for (const id of ['city', 'scity']) {
+  $(id).onchange = (e) => {
+    setCity(e.target.value);
+    const inp = id === 'city' ? $('q') : $('sq');
+    inp.value = '';
+    inp.focus();
+  };
+}
+loadCities();
 
 // 두 지점 거리(m)
 function distM(a, b) {
@@ -69,7 +126,7 @@ function addFav(item) {
 
 function favLabel(f) {
   return (f.color ? `<i class="dot" style="background:${esc(f.color)}"></i>` : '') +
-    `${esc(f.name)} <span>${f.route ? esc(f.route) : esc(f.arsId)}</span>`;
+    `${esc(f.name)} <span>${f.route ? esc(f.route) : esc(stopNo(f.arsId))}</span>`;
 }
 
 // 처음 화면 카드 + 상단 칩 + 설정 목록 + ☆ 버튼을 한 번에 갱신
@@ -83,7 +140,7 @@ function renderFavViews() {
     b.className = 'quick-card';
     b.style.setProperty('--c', f.color || 'var(--accent)');
     b.innerHTML = `<span class="q-line">${esc(f.route || '전체 노선')}</span><span class="q-name">${esc(f.name)}</span>` +
-      `<span class="q-dir">${f.dir ? '→ ' + esc(f.dir) + ' 방면' : esc(f.arsId)}</span>`;
+      `<span class="q-dir">${f.dir ? '→ ' + esc(f.dir) + ' 방면' : esc(stopNo(f.arsId))}</span>`;
     b.onclick = () => openStop(f.arsId, { name: f.name, route: f.route || null, push: true });
     quick.append(b);
   }
@@ -137,7 +194,7 @@ function makeSearch(input, ul, onPick, onMap) {
       for (const s of items) sameName.set(s.name, (sameName.get(s.name) || 0) + 1);
       for (const s of items) {
         const li = document.createElement('li');
-        li.innerHTML = `<span class="name">${esc(s.name)}</span><span class="ars">${esc(s.arsId)}</span>` +
+        li.innerHTML = `<span class="name">${esc(s.name)}</span><span class="ars">${esc(stopNo(s.arsId))}</span>` +
           (sameName.get(s.name) > 1 ? '<span class="twin">길 건너편 있음</span>' : '') +
           (s.lat ? '<button class="li-map" aria-label="지도에서 보기">📍</button>' : '');
         li.onclick = () => pick(s);
@@ -239,6 +296,10 @@ const urlFor = () => `?stop=${encodeURIComponent(stop.arsId)}${routeSel ? `&rout
 function openStop(arsId, { name = '', route = null, push = false, history: useHistory = true } = {}) {
   stop = { arsId, name };
   routeSel = route;
+  // 고른 정류소의 지역으로 검색 지역도 맞춤
+  city = cityOf(arsId);
+  store.set(CITY_KEY, city);
+  setCity(city, { save: false });
   data = null;
   clearTimeout(timer);
   showResultView();
@@ -258,7 +319,9 @@ function openStop(arsId, { name = '', route = null, push = false, history: useHi
 
 function renderHead() {
   $('stopName').textContent = stop.name || '정류소';
-  $('stopSub').innerHTML = `<span class="ars">${esc(stop.arsId)}</span>` +
+  const cn = isSeoulId(stop.arsId) ? '' : shortCity(cityName(cityOf(stop.arsId)));
+  $('stopSub').innerHTML = (cn ? `<span class="city-tag">${esc(cn)}</span> ` : '') +
+    (stopNo(stop.arsId) ? `<span class="ars">${esc(stopNo(stop.arsId))}</span>` : '') +
     (data?.direction ? ` <b>→ ${esc(data.direction)}</b> 방면` : '');
 }
 
@@ -630,7 +693,7 @@ function renderMapList() {
     li.className = mp.selected?.arsId === s.arsId ? 'on' : '';
     const pv = mp.preview.get(s.arsId);
     li.innerHTML = `<span class="ml-main"><b>${esc(s.name)}</b>` +
-      `<small>${esc(s.arsId)}${pv?.direction ? ` · → ${esc(pv.direction)} 방면` : sameName.get(s.name) > 1 ? ' · 길 건너편 있음' : ''}</small></span>` +
+      `<small>${esc(stopNo(s.arsId))}${pv?.direction ? ` · → ${esc(pv.direction)} 방면` : sameName.get(s.name) > 1 ? ' · 길 건너편 있음' : ''}</small></span>` +
       `<span class="ml-dist">${fmtDist(distFromMe(s))}</span>`;
     li.onclick = () => selectStop(s, { pan: true });
     ul.append(li);
@@ -679,7 +742,7 @@ function renderPickCard() {
       (pv.routes.length > 14 ? `<span class="more">+${pv.routes.length - 14}</span>` : '')
     : '';
   box.innerHTML = `
-    <div class="mp-head"><b>${esc(s.name)}</b><span class="ars">${esc(s.arsId)}</span><span class="ml-dist">${fmtDist(distFromMe(s))}</span></div>
+    <div class="mp-head"><b>${esc(s.name)}</b><span class="ars">${esc(stopNo(s.arsId))}</span><span class="ml-dist">${fmtDist(distFromMe(s))}</span></div>
     <p class="mp-dir">${pv ? (pv.error ? esc(pv.error) : pv.direction ? `→ <b>${esc(pv.direction)}</b> 방면` : '') : '방향 확인 중…'}</p>
     <div class="mp-routes">${routes}</div>
     <button id="mapGo" class="primary">${mp.mode === 'pick' ? '이 정류소 선택' : '이 정류소 버스 보기'}</button>`;
@@ -1092,7 +1155,7 @@ async function pickAdd(s) {
   const my = ++addSeq;
   addStop = { arsId: s.arsId, name: s.name, dir: s.dir || '' };
   addRoute = null; addData = null;
-  $('addStop').textContent = `${s.name} (${s.arsId})`;
+  $('addStop').textContent = `${s.name} (${stopNo(s.arsId)})`;
   $('addDir').textContent = s.dir ? `→ ${s.dir} 방면` : '';
   $('addPicked').hidden = false;
   $('addBtn').disabled = false;
@@ -1126,7 +1189,7 @@ $('addBtn').onclick = () => {
   const qs = new URLSearchParams(location.search);
   history.replaceState({ view: 'home' }, '', location.pathname + location.search);
   showHome();
-  if (/^\d{5}$/.test(qs.get('stop') || '')) {
+  if (isValidStopId(qs.get('stop'))) {
     // 주소로 바로 열기 (?stop=22009&route=140): 뒤로가기하면 처음 화면으로
     openStop(qs.get('stop'), { route: qs.get('route') || null });
   }
