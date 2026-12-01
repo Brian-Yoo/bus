@@ -9,7 +9,7 @@
 ## 규칙
 - 커밋 작성자 이메일은 `357139478+Brian-Yoo@users.noreply.github.com` (개인 이메일이면 GitHub가 push 거부, GH007)
 - `.env`(인증키)는 절대 커밋하지 않음. `.env.example`에는 `sample` 같은 자리표시 값만
-- 화면을 바꾸면 `public/sw.js`의 `CACHE` 버전(bus-vN)을 올려야 휴대폰에 새 버전이 반영됨
+- 화면을 바꾸면 `public/sw.js`의 `CACHE` 버전(bus-vN)을 올려야 휴대폰에 새 버전이 반영됨. 설정 맨 아래 표시용 `public/app.js`의 `APP_VERSION`(vN)·`APP_DATE`도 같이 바꿀 것
 - 휴대폰 화면(375px 폭) 기준으로 확인. 사용자는 주로 휴대폰에서 사용
 
 ## 알아둘 점

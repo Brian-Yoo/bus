@@ -251,3 +251,7 @@
 .route-sheet .map-panel { position: relative; }
 .route-sheet .map-pick { position: sticky; top: -8px; z-index: 2; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
 .route-sheet.no-map .map-wrap { display: none; }
+
+/* 설정 맨 아래: 버전, 만든 사람 */
+.app-foot { margin: 20px 0 4px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.app-foot p { margin: 0; }

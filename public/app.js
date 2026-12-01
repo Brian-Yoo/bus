@@ -1173,6 +1173,11 @@ function renderInstall() {
   }
 }
 // ---------- 앱 주소 복사 ----------
+// 앱 버전: public/sw.js의 CACHE(bus-vN) 숫자와 같이 올릴 것
+const APP_VERSION = 'v10';
+const APP_DATE = '2026-12-01';
+$('appVersion').textContent = `버전 ${APP_VERSION} (${APP_DATE})`;
+
 const APP_URL = location.origin + '/';
 $('appUrl').textContent = APP_URL;
 $('copyUrlBtn').onclick = async () => {
